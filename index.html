@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+<title>Enceinte Anti-Rats</title>
+
+<style>
+html,body{
+    margin:0;
+    overflow:hidden;
+    background:#111;
+    touch-action:none;
+    font-family:Arial;
+}
+
+canvas{ display:block; }
+
+#ui{
+    position:absolute;
+    top:10px;
+    left:10px;
+    color:white;
+    font-size:20px;
+    display:none;
+}
+
+#startScreen, #endScreen{
+    position:fixed;
+    inset:0;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    background:black;
+    color:white;
+    text-align:center;
+}
+
+#endScreen{ display:none; }
+
+button{
+    padding:15px 30px;
+    font-size:20px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="startScreen">
+    <h1>💀 Cauchemar aux bavards 💀</h1>
+    <h2>Louis doit se défendre !</h2>
+    <button onclick="startGame()">🎵 Démarrer la techno</button>
+</div>
+
+<div id="ui">
+⏱ <span id="time">35</span>s<br>
+🐀 échappés : <span id="missed">0</span>
+</div>
+
+<div id="endScreen">
+    <h1>Fin</h1>
+    <h2 id="scoreText"></h2>
+    <button onclick="location.reload()">Rejouer</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<!-- Sons -->
+<audio id="music" loop>
+https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3
+</audio>
+
+<audio id="shootSound">
+https://actions.google.com/sounds/v1/cartoon/pop.ogg
+</audio>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+const W = canvas.width;
+const H = canvas.height;
+
+let speaker = { x: W/2, y: H-120 };
+
+let bullets = [];
+let rats = [];
+let explosions = [];
+
+let missedRats = 0;
+let timeLeft = 35;
+let gameStarted = false;
+let gameOver = false;
+let speedMultiplier = 1;
+
+// START
+function startGame(){
+    document.getElementById("startScreen").style.display="none";
+    document.getElementById("ui").style.display="block";
+    document.getElementById("music").play();
+
+    gameStarted = true;
+}
+
+// SPAWN RAT
+function spawnRat(){
+    rats.push({
+        x: Math.random()*W,
+        y: -50,
+        size: 40,
+        speed: (2 + Math.random()*2) * speedMultiplier
+    });
+}
+
+// BOSS FINAL
+function spawnBoss(){
+    rats.push({
+        x: W/2,
+        y: -80,
+        size: 100,
+        speed: 2,
+        boss:true
+    });
+}
+
+// SHOOT (0.8s ✅)
+setInterval(()=>{
+    if(gameStarted && !gameOver){
+        bullets.push({ x:speaker.x, y:speaker.y, speed:7 });
+        document.getElementById("shootSound").play();
+    }
+},800);
+
+// SPAWN
+setInterval(()=>{
+    if(gameStarted && !gameOver){
+        spawnRat();
+        speedMultiplier += 0.02;
+    }
+},800);
+
+// TIMER
+const timer = setInterval(()=>{
+    if(!gameStarted || gameOver) return;
+
+    timeLeft--;
+    document.getElementById("time").innerText = timeLeft;
+
+    if(timeLeft === 5){
+        spawnBoss();
+    }
+
+    if(timeLeft<=0){
+        gameOver = true;
+        document.getElementById("music").pause();
+
+        const score = Math.max(0,(20-missedRats))*1000;
+
+        document.getElementById("scoreText").innerHTML =
+        "Rats échappés : "+missedRats+
+        "<br><br>Score : "+score;
+
+        document.getElementById("endScreen").style.display="flex";
+    }
+},1000);
+
+// CONTROLES
+canvas.addEventListener("touchmove",(e)=>{
+    if(!gameStarted) return;
+    speaker.x = e.touches[0].clientX;
+});
+canvas.addEventListener("mousemove",(e)=>{
+    if(!gameStarted) return;
+    speaker.x = e.clientX;
+});
+
+// DESSINS
+function drawSpeaker(){
+    ctx.fillStyle="#444";
+    ctx.fillRect(speaker.x-50, speaker.y, 100, 50);
+
+    ctx.font="30px Arial";
+    ctx.fillText("🔊",speaker.x-15,speaker.y+35);
+
+    // bonhomme
+    ctx.fillStyle="#FFD966";
+    ctx.beginPath();
+    ctx.arc(speaker.x, speaker.y-40, 15, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle="yellow";
+    ctx.beginPath();
+    ctx.arc(speaker.x, speaker.y-50, 18, Math.PI, 2*Math.PI);
+    ctx.fill();
+
+    ctx.fillStyle="white";
+    ctx.fillRect(speaker.x-7, speaker.y-25, 14, 20);
+}
+
+function drawBullets(){
+    ctx.font="25px Arial";
+    bullets.forEach((b,i)=>{
+        b.y -= b.speed;
+        ctx.fillText("🎵",b.x-10,b.y);
+        if(b.y<0) bullets.splice(i,1);
+    });
+}
+
+function drawRats(){
+    ctx.font="40px Arial";
+    rats.forEach((r,i)=>{
+        r.y += r.speed;
+
+        ctx.font = r.boss ? "80px Arial" : "40px Arial";
+        ctx.fillText("🐀",r.x-20,r.y);
+
+        if(r.y > H){
+            missedRats++;
+            document.getElementById("missed").innerText = missedRats;
+            rats.splice(i,1);
+        }
+    });
+}
+
+// EXPLOSIONS
+function drawExplosions(){
+    ctx.fillStyle="orange";
+    explosions.forEach((e,i)=>{
+        ctx.beginPath();
+        ctx.arc(e.x,e.y,e.radius,0,Math.PI*2);
+        ctx.fill();
+
+        e.radius+=2;
+        if(e.radius>30) explosions.splice(i,1);
+    });
+}
+
+// COLLISIONS
+function collisions(){
+    rats.forEach((r,i)=>{
+        bullets.forEach((b,j)=>{
+            let dx=r.x-b.x;
+            let dy=r.y-b.y;
+            let dist=Math.sqrt(dx*dx+dy*dy);
+
+            if(dist<40){
+                explosions.push({x:r.x,y:r.y,radius:5});
+
+                if(r.boss){
+                    // boss prend 3 coups
+                    r.hp = (r.hp||3)-1;
+                    if(r.hp<=0) rats.splice(i,1);
+                }else{
+                    rats.splice(i,1);
+                }
+
+
+                bullets.splice(j,1);
+            }
+        });
+    });
+}
+
+// LOOP
+function loop(){
+    ctx.clearRect(0,0,W,H);
+
+    if(gameStarted){
+        drawSpeaker();
+        drawBullets();
+        drawRats();
+        drawExplosions();
+        collisions();
+    }
+
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
